@@ -155,9 +155,11 @@ final class Updater {
         }
         try {
             Uri uri = FileProvider.getUriForFile(app, app.getPackageName()+".files", file);
+            // Package replacement removes the old MainActivity. Keep the installer
+            // out of InkGo's task so its Open button launches a fresh board.
             app.startActivity(new Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (RuntimeException e) {
             app.toast("无法打开系统安装器，请从更新网站下载安装");
         }
