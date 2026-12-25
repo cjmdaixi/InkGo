@@ -21,7 +21,7 @@ final class Board extends View {
     }
 
     String coordinate(int p) {
-        int n = owner.game.size;
+        int n = owner.position().size;
         return "" + LETTERS.charAt(p % n) + (n - p / n);
     }
 
@@ -42,7 +42,7 @@ final class Board extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        Game game = owner.game;
+        Game game = owner.position();
         int n = game.size;
         float width = getWidth();
         float unit = width / 600f;
@@ -59,10 +59,20 @@ final class Board extends View {
                 float v = start + step * i;
                 String col = LETTERS.substring(i, i + 1);
                 String row = Integer.toString(n - i);
-                c.drawText(col, v, 7 * unit + baseline, pen);
+                // Each player reads the same intersections from their own edge.
+                if (owner.facing) {
+                    c.save();
+                    c.rotate(180, v, 7 * unit);
+                    c.drawText(col, v, 7 * unit + baseline, pen);
+                    c.restore();
+                    c.save();
+                    c.rotate(180, width - 7 * unit, v);
+                }
+                c.drawText(row, width - 7 * unit, v + baseline, pen);
+                if (owner.facing) c.restore();
+                else c.drawText(col, v, 7 * unit + baseline, pen);
                 c.drawText(col, v, width - 7 * unit + baseline, pen);
                 c.drawText(row, 7 * unit, v + baseline, pen);
-                c.drawText(row, width - 7 * unit, v + baseline, pen);
             }
         }
         for (int i = 0; i < n; i++) {
@@ -100,7 +110,12 @@ final class Board extends View {
                 c.drawCircle(x, y, r - edge/2, pen);
             }
             int contrast = black ? Color.WHITE : Color.BLACK;
-            if (game.dead.get(p) || preview) {
+            int trialNumber = owner.trialNumber(p);
+            if (trialNumber > 0 && !preview) {
+                fill(contrast);
+                pen.setTextSize(r * (trialNumber < 10 ? 1.23f : trialNumber < 100 ? 1.04f : .76f));
+                c.drawText(Integer.toString(trialNumber), x, y - (pen.ascent()+pen.descent())/2, pen);
+            } else if (game.dead.get(p) || preview) {
                 stroke(contrast, Math.max(unit * 1.8f, r * .14f));
                 float a = r * .45f;
                 if (preview) {
@@ -118,7 +133,7 @@ final class Board extends View {
     }
 
     private int point(MotionEvent event) {
-        int n = owner.game.size;
+        int n = owner.position().size;
         int col = Math.round((event.getX() - start) / step);
         int row = Math.round((event.getY() - start) / step);
         return col < 0 || row < 0 || col >= n || row >= n ? -1 : row * n + col;

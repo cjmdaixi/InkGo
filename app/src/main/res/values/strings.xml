@@ -1,3 +1,4 @@
 <resources>
     <string name="board_info">%1$d 路  ·  贴 %2$s 目</string>
+    <string name="history_count">历史棋谱（%1$d）</string>
 </resources>

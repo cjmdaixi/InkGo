@@ -11,7 +11,7 @@ import android.widget.*;
 final class PlayScreen extends ViewGroup {
     final Board board;
     final TextView meta, left, right, middle, hint;
-    final TextView[] actions = new TextView[4];
+    private final Seat top, bottom;
     private final ImageView mark, settings;
     private final TextView title, newGame;
     private final View line;
@@ -21,16 +21,17 @@ final class PlayScreen extends ViewGroup {
     PlayScreen(MainActivity app) {
         super(app);
         this.app = app;
+        setMotionEventSplittingEnabled(false);
         mark = icon(R.drawable.ink);
         title = label("墨弈", true);
         title.setTypeface(Typeface.SERIF, Typeface.BOLD);
         meta = label("", false);
         meta.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         newGame = label("＋ 新对局", true);
-        newGame.setOnClickListener(v -> app.newGame());
+        newGame.setOnClickListener(v -> app.header(false));
         settings = icon(R.drawable.settings);
         settings.setContentDescription("设置与更新");
-        settings.setOnClickListener(v -> app.settings());
+        settings.setOnClickListener(v -> app.settings(false));
         line = new View(app);
         line.setBackgroundColor(Color.BLACK);
         addView(line);
@@ -40,11 +41,98 @@ final class PlayScreen extends ViewGroup {
         hint = label("", false);
         board = new Board(app);
         addView(board);
-        for (int i = 0; i < actions.length; i++) {
-            int index = i;
-            actions[i] = label("", true);
-            actions[i].setOnClickListener(v -> app.action(index));
+        top = new Seat(true);
+        bottom = new Seat(false);
+    }
+
+    private final class Seat {
+        final LinearLayout panel = new LinearLayout(app);
+        final LinearLayout status = new LinearLayout(app);
+        final LinearLayout buttons = new LinearLayout(app);
+        final TextView player, info, menu, header;
+        final TextView[] actions = new TextView[6];
+
+        Seat(boolean upper) {
+            panel.setOrientation(LinearLayout.VERTICAL);
+            if (upper) panel.setRotation(180);
+            panel.addView(status, new LinearLayout.LayoutParams(-1, 0));
+            panel.addView(buttons, new LinearLayout.LayoutParams(-1, 0, 1));
+            addView(panel);
+            player = cell(status, 1.55f);
+            info = cell(status, 3.5f);
+            header = cell(status, .92f);
+            menu = cell(status, .82f);
+            menu.setText("设置");
+            menu.setOnClickListener(v -> app.settings(upper));
+            header.setOnClickListener(v -> app.header(upper));
+            for (int i = 0; i < actions.length; i++) {
+                int index = i;
+                actions[i] = cell(buttons, 1);
+                actions[i].setOnClickListener(v -> app.action(index, upper));
+            }
         }
+
+        private TextView cell(LinearLayout row, float weight) {
+            TextView tv = new TextView(app);
+            tv.setTextColor(Color.BLACK);
+            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setGravity(Gravity.CENTER);
+            tv.setSingleLine();
+            tv.setIncludeFontPadding(false);
+            row.addView(tv, new LinearLayout.LayoutParams(0, -1, weight));
+            return tv;
+        }
+
+        void arrange(float x, float y, float width, float height, float statusHeight, float font) {
+            status.getLayoutParams().height = Math.round(statusHeight);
+            status.setVisibility(app.facing ? VISIBLE : GONE);
+            for (TextView tv : new TextView[]{player, info, menu, header})
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, unit * (tv == info ? 14 : 15));
+            int gap = Math.round(unit * (actions[5].getVisibility() == VISIBLE ? 5 : 9));
+            int previous = 0;
+            for (int i = 0; i < actions.length; i++) {
+                TextView tv = actions[i];
+                if (tv.getVisibility() == GONE) continue;
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) tv.getLayoutParams();
+                lp.leftMargin = previous;
+                previous = gap;
+                lp.weight = i == 3 && actions[5].getVisibility() != VISIBLE ? 1.35f : 1;
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, unit * font);
+                frame(tv, tv.isEnabled() && i == (actions[5].getVisibility() == VISIBLE ? 4 : 3));
+            }
+            buttons.forceLayout();
+            status.forceLayout();
+            panel.forceLayout();
+            place(panel, x, y, width, height, 0);
+        }
+    }
+
+    void prepare(boolean reviewing, boolean trial) {
+        top.panel.setVisibility(app.facing ? VISIBLE : GONE);
+        for (View view : new View[]{mark, title, meta, newGame, settings, line, left, right, middle, hint})
+            view.setVisibility(app.facing ? GONE : VISIBLE);
+        newGame.setText(trial ? "清空试下" : reviewing ? "跳转手数" : "＋ 新对局");
+        for (Seat seat : new Seat[]{top, bottom}) {
+            seat.header.setText(trial ? "清空" : reviewing ? "跳转" : "新局");
+            for (TextView tv : seat.actions) tv.setVisibility(GONE);
+        }
+    }
+
+    void status(String black, String white, String center, String message, String compact) {
+        left.setText(black);
+        right.setText(white);
+        middle.setText(center);
+        hint.setText(message);
+        bottom.player.setText(black.replace("方    ", " "));
+        top.player.setText(white.replace("方    ", " "));
+        top.info.setText(compact);
+        bottom.info.setText(compact);
+    }
+
+    void error(String text) {
+        hint.setText(text);
+        top.info.setText(text);
+        bottom.info.setText(text);
     }
 
     private ImageView icon(int id) {
@@ -67,10 +155,17 @@ final class PlayScreen extends ViewGroup {
     }
 
     void button(int i, String text, boolean enabled) {
-        actions[i].setText(text);
-        actions[i].setEnabled(enabled);
-        actions[i].setVisibility(text.isEmpty() ? GONE : VISIBLE);
-        frame(actions[i], i == 3 && enabled);
+        button(i, text, enabled, false);
+    }
+
+    void button(int i, String text, boolean enabled, boolean turnOnly) {
+        for (Seat seat : new Seat[]{top, bottom}) {
+            TextView tv = seat.actions[i];
+            boolean turn = app.position().turn() == (seat == top ? Game.WHITE : Game.BLACK);
+            tv.setText(text);
+            tv.setEnabled(enabled && (!app.facing || !turnOnly || turn));
+            tv.setVisibility(VISIBLE);
+        }
     }
 
     private void frame(TextView label, boolean dark) {
@@ -93,10 +188,21 @@ final class PlayScreen extends ViewGroup {
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         float w = r-l, h = b-t;
+        if (app.facing) {
+            unit = Math.min(w / 535, h / 680);
+            float pad = 12 * unit;
+            float span = Math.min(w - 2*pad, 610*unit);
+            float seatHeight = 80*unit;
+            float side = Math.min(w - 10*unit, h - 2*seatHeight - 16*unit);
+            float margin = Math.max(6*unit, (h-side-2*seatHeight)/4);
+            top.arrange((w-span)/2, margin, span, seatHeight, 36*unit, 17);
+            place(board, (w-side)/2, (h-side)/2, side, side, 0);
+            bottom.arrange((w-span)/2, h-margin-seatHeight, span, seatHeight, 36*unit, 17);
+            return;
+        }
         boolean wide = w > h * 1.04;
         float panel = wide ? Math.max(w - h, w * .36f) : w;
         float x = w - panel;
-        float previous = unit;
         unit = wide ? Math.min(panel / 380, h / 415) : Math.min(w / 535, h / 675);
         float u = unit, pad = 16*u;
         float top = wide ? (h - 350*u) / 2 : Math.min(28*u, Math.max(2*u, (h-w-138*u)/6));
@@ -130,19 +236,6 @@ final class PlayScreen extends ViewGroup {
         float side = wide ? Math.min(x - 12*u, h - 12*u) : Math.min(w - 14*u, available);
         place(board, wide ? (x-side)/2 : (w-side)/2, wide ? (h-side)/2 : boardTop + (available-side)/2, side, side, 0);
         place(hint, x+pad, bottom-bh-hh, inner, hh, wide ? 14 : 15);
-        float gap = 9*u;
-        int count = 0;
-        for (TextView action : actions) if (action.getVisibility() == VISIBLE) count++;
-        boolean primary = actions[3].getVisibility() == VISIBLE;
-        float cell = (inner-(count-1)*gap)/(count + (primary && count > 1 ? .5f : 0));
-        float next = x+pad;
-        for (int i = 0; i < actions.length; i++) {
-            TextView action = actions[i];
-            if (action.getVisibility() == GONE) continue;
-            if (previous != unit) frame(action, i == 3 && action.isEnabled());
-            float width = i == 3 ? w-pad-next : cell;
-            place(action, next, bottom-bh, width, bh, wide ? 15 : 17);
-            next += width+gap;
-        }
+        this.bottom.arrange(x+pad, bottom-bh, inner, bh, 0, wide ? 14 : 17);
     }
 }

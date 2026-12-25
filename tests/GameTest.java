@@ -24,6 +24,53 @@ public final class GameTest {
         check(saved.taken(1) == g.taken(1) && saved.taken(2) == g.taken(2));
         return saved;
     }
+    private static void reviewTests() throws Exception {
+        Game original = play(10, 1, 12, 3, 20, 11, 2, 60, 70, 11, Game.PASS, Game.PASS);
+        original.toggleDead(10);
+        original.phase = Game.Phase.FINISHED;
+        byte[] saved = original.encode();
+        Review r = new Review(Game.decode(saved));
+        check(r.cursor() == 0 && r.position().moves() == 0 && r.position().at(10) == 0);
+        check(r.position().phase == Game.Phase.PLAY && r.position().dead.isEmpty());
+        r.seek(6);
+        check(r.position().at(11) == 2 && r.position().taken(1) == 0);
+        r.seek(7);
+        check(r.position().at(11) == 0 && r.position().taken(1) == 1);
+        r.startTrial();
+        r.undo();
+        check(r.position().moves() == 7 && r.depth() == 0);
+        check(r.play(11) != null && r.depth() == 0); // ko crosses the trial boundary
+        check(r.play(60) == null && r.numberAt(60) == 1);
+        check(r.play(60) != null && r.depth() == 1);
+        check(r.play(70) == null && r.play(11) == null && r.numberAt(11) == 3);
+        check(r.position().taken(2) == 1 && r.position().at(2) == 0);
+        r.undo();
+        check(r.position().taken(2) == 0 && r.position().at(2) == 1);
+        r.pass();
+        r.pass();
+        check(r.position().phase == Game.Phase.PLAY && r.depth() == 4);
+        r.seek(r.cursor());
+        check(!r.trying() && r.depth() == 0 && r.position().at(60) == 0);
+        check(r.position().moves() == 7 && r.position().turn() == Game.WHITE);
+        r.seek(12);
+        check(r.position().last() == Game.PASS && r.position().dead.isEmpty());
+        r.startTrial();
+        check(r.play(80) == null && r.numberAt(80) == 1);
+        check(Arrays.equals(saved, r.original.encode()));
+        Game resigned = play(1, 0);
+        resigned.phase = Game.Phase.RESIGNED;
+        r = new Review(resigned);
+        r.seek(2);
+        r.startTrial();
+        check(r.play(9) == null && r.position().at(0) == 0);
+        check(resigned.at(0) == 2 && resigned.result().equals("白方胜"));
+        r.seek(0);
+        r.startTrial();
+        check(r.play(20) == null && r.position().at(20) == Game.BLACK);
+        r.seek(1);
+        check(!r.trying() && r.position().at(20) == 0 && r.position().at(1) == 1);
+    }
+
     public static void main(String[] args) throws Exception {
         for (int size : new int[]{9,13,19}) {
             Game g = new Game(size, 0);
@@ -73,6 +120,7 @@ public final class GameTest {
         Game resigned = play(20);
         resigned.phase = Game.Phase.RESIGNED;
         roundTrip(resigned);
+        reviewTests();
         System.out.println("GameTest passed (" + checks + " checks)");
     }
 }

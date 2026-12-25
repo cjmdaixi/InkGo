@@ -44,6 +44,22 @@ final class Game {
         history.add(new Position(new byte[size * size], PASS, 0, 0));
     }
 
+    // Positions are immutable. A variation owns its history list, including the
+    // original prefix needed to enforce superko, but never inherits dead marks.
+    private Game(Game source, int move) {
+        size = source.size;
+        komi = source.komi;
+        adjacent = source.adjacent;
+        history.addAll(source.history.subList(0, move + 1));
+    }
+
+    Game through(int move) {
+        if (move < 0 || move > moves()) throw new IllegalArgumentException();
+        return new Game(this, move);
+    }
+
+    boolean finished() { return phase == Phase.FINISHED || phase == Phase.RESIGNED; }
+
     int moves() { return history.size() - 1; }
     int turn() { return moves() % 2 == 0 ? BLACK : WHITE; }
     private Position current() { return history.get(moves()); }
@@ -101,11 +117,13 @@ final class Game {
         return null;
     }
 
-    void pass() {
+    void pass() { pass(true); }
+
+    void pass(boolean countAfterTwo) {
         if (phase != Phase.PLAY) return;
         boolean second = moves() > 0 && last() == PASS;
         history.add(new Position(current().stones, PASS, taken(BLACK), taken(WHITE)));
-        if (second) phase = Phase.MARK;
+        if (countAfterTwo && second) phase = Phase.MARK;
     }
 
     void undo() {
@@ -137,6 +155,11 @@ final class Game {
             if (black == white) return "和棋";
             return (black > white ? "黑胜 " : "白胜 ") + number(Math.abs(black - white)) + " 目";
         }
+    }
+
+    String result() {
+        if (phase == Phase.RESIGNED) return turn() == BLACK ? "白方胜" : "黑方胜";
+        return score().result();
     }
 
     static String number(double value) {
