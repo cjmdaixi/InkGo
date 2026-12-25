@@ -12,8 +12,9 @@ final class PlayScreen extends ViewGroup {
     final Board board;
     final TextView meta, left, right, middle, hint;
     private final Seat top, bottom;
-    private final ImageView mark, settings;
-    private final TextView title, newGame;
+    private final ImageView mark;
+    private final TextView title;
+    private final HeaderActions navigation;
     private final View line;
     private final MainActivity app;
     private float unit;
@@ -27,11 +28,8 @@ final class PlayScreen extends ViewGroup {
         title.setTypeface(Typeface.SERIF, Typeface.BOLD);
         meta = label("", false);
         meta.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        newGame = label("＋ 新对局", true);
-        newGame.setOnClickListener(v -> app.header(false));
-        settings = icon(R.drawable.settings);
-        settings.setContentDescription("设置与更新");
-        settings.setOnClickListener(v -> app.settings(false));
+        navigation = new HeaderActions(false);
+        addView(navigation.row);
         line = new View(app);
         line.setBackgroundColor(Color.BLACK);
         addView(line);
@@ -45,11 +43,42 @@ final class PlayScreen extends ViewGroup {
         bottom = new Seat(false);
     }
 
+    // Both layouts use the same pair, including the upper player's rotated copy.
+    private final class HeaderActions {
+        final LinearLayout row = new LinearLayout(app);
+        final TextView primary = cell(row, 1);
+        final TextView settings = cell(row, 1);
+
+        HeaderActions(boolean upper) {
+            primary.setOnClickListener(v -> app.header(upper));
+            settings.setText("设置");
+            settings.setOnClickListener(v -> app.settings(upper));
+        }
+
+        int measureWidth() {
+            primary.setTextSize(TypedValue.COMPLEX_UNIT_PX, 15 * unit);
+            settings.setTextSize(TypedValue.COMPLEX_UNIT_PX, 15 * unit);
+            return 2 * Math.round(62 * unit);
+        }
+    }
+
+    private TextView cell(LinearLayout row, float weight) {
+        TextView tv = new TextView(app);
+        tv.setTextColor(Color.BLACK);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setGravity(Gravity.CENTER);
+        tv.setSingleLine();
+        tv.setIncludeFontPadding(false);
+        row.addView(tv, new LinearLayout.LayoutParams(0, -1, weight));
+        return tv;
+    }
+
     private final class Seat {
         final LinearLayout panel = new LinearLayout(app);
         final LinearLayout status = new LinearLayout(app);
         final LinearLayout buttons = new LinearLayout(app);
-        final TextView player, info, menu, header;
+        final TextView player, info;
+        final HeaderActions navigation;
         final TextView[] actions = new TextView[6];
 
         Seat(boolean upper) {
@@ -60,11 +89,8 @@ final class PlayScreen extends ViewGroup {
             addView(panel);
             player = cell(status, 1.55f);
             info = cell(status, 3.5f);
-            header = cell(status, .92f);
-            menu = cell(status, .82f);
-            menu.setText("设置");
-            menu.setOnClickListener(v -> app.settings(upper));
-            header.setOnClickListener(v -> app.header(upper));
+            navigation = new HeaderActions(upper);
+            status.addView(navigation.row, new LinearLayout.LayoutParams(0, -1));
             for (int i = 0; i < actions.length; i++) {
                 int index = i;
                 actions[i] = cell(buttons, 1);
@@ -72,22 +98,12 @@ final class PlayScreen extends ViewGroup {
             }
         }
 
-        private TextView cell(LinearLayout row, float weight) {
-            TextView tv = new TextView(app);
-            tv.setTextColor(Color.BLACK);
-            tv.setTypeface(Typeface.DEFAULT_BOLD);
-            tv.setGravity(Gravity.CENTER);
-            tv.setSingleLine();
-            tv.setIncludeFontPadding(false);
-            row.addView(tv, new LinearLayout.LayoutParams(0, -1, weight));
-            return tv;
-        }
-
         void arrange(float x, float y, float width, float height, float statusHeight, float font) {
             status.getLayoutParams().height = Math.round(statusHeight);
             status.setVisibility(app.facing ? VISIBLE : GONE);
-            for (TextView tv : new TextView[]{player, info, menu, header})
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, unit * (tv == info ? 14 : 15));
+            navigation.row.getLayoutParams().width = navigation.measureWidth();
+            player.setTextSize(TypedValue.COMPLEX_UNIT_PX, unit * 15);
+            info.setTextSize(TypedValue.COMPLEX_UNIT_PX, unit * 14);
             int gap = Math.round(unit * (actions[5].getVisibility() == VISIBLE ? 5 : 9));
             int previous = 0;
             for (int i = 0; i < actions.length; i++) {
@@ -109,11 +125,12 @@ final class PlayScreen extends ViewGroup {
 
     void prepare(boolean reviewing, boolean trial) {
         top.panel.setVisibility(app.facing ? VISIBLE : GONE);
-        for (View view : new View[]{mark, title, meta, newGame, settings, line, left, right, middle, hint})
+        for (View view : new View[]{mark, title, meta, navigation.row, line, left, right, middle, hint})
             view.setVisibility(app.facing ? GONE : VISIBLE);
-        newGame.setText(trial ? "清空试下" : reviewing ? "跳转手数" : "＋ 新对局");
+        String action = trial ? "清空" : reviewing ? "跳转" : "新局";
+        navigation.primary.setText(action);
         for (Seat seat : new Seat[]{top, bottom}) {
-            seat.header.setText(trial ? "清空" : reviewing ? "跳转" : "新局");
+            seat.navigation.primary.setText(action);
             for (TextView tv : seat.actions) tv.setVisibility(GONE);
         }
     }
@@ -209,11 +226,9 @@ final class PlayScreen extends ViewGroup {
         float header = 43*u;
         place(mark, x+pad, top+7*u, 29*u, 29*u, 0);
         place(title, x+pad+34*u, top, 53*u, header, 22);
-        place(meta, x+pad+96*u, top, panel-2*pad-228*u, header, 13);
-        place(newGame, w-pad-122*u, top, 87*u, header, 16);
-        place(settings, w-pad-32*u, top, 38*u, header, 0);
-        int inset = Math.round(8*u);
-        settings.setPadding(inset, inset, inset, inset);
+        int navWidth = navigation.measureWidth();
+        place(meta, x+pad+96*u, top, panel-2*pad-96*u-navWidth, header, 13);
+        place(navigation.row, w-pad-navWidth, top, navWidth, header, 0);
         float divider = top+header+3*u;
         place(line, x+pad, divider, panel-2*pad, Math.max(1,u), 0);
         float infoH = wide ? 55*u : Math.min(62*u, Math.max(41*u, (h-w-74*u)*.42f));
