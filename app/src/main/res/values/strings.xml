@@ -1,0 +1,3 @@
+<resources>
+    <string name="board_info">%1$d 路  ·  贴 %2$s 目</string>
+</resources>

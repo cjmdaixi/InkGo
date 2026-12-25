@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+def signingDir = file(System.getenv('INKGO_SIGNING_DIR') ?: "${System.getProperty('user.home')}/.config/inkgo")
+android {
+    namespace 'com.drcjm.inkgo'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.drcjm.inkgo'
+        minSdk 29
+        targetSdk 34
+        versionCode 10000
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        release {
+            if (new File(signingDir, 'release.p12').exists()) {
+                storeFile new File(signingDir, 'release.p12')
+                storePassword new File(signingDir, 'password').text.trim()
+                keyAlias 'inkgo'
+                keyPassword storePassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildFeatures { buildConfig true }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.15.0'
+}
